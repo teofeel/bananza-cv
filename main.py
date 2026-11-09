@@ -35,13 +35,13 @@ if __name__ == '__main__':
         image_hsv = convert_to_hsv(image)
         mask = create_mask(image_hsv)
 
-        show_image_hsv_phase(image, mask)
+        #show_image_hsv_phase(image, mask)
 
         features = compute_component_features(mask, image_hsv)
         component_values = [classify_component(component) for component in features]
         could_be = could_be_bananas(image_hsv, features)
 
-        total = sum(component_values) + len(could_be)
+        total = sum(component_values) #+ len(could_be)
         preds[id] = total
 
     mae = np.mean([abs(preds[n] - true[n]) for n in true])

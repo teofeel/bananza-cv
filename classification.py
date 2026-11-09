@@ -11,7 +11,7 @@ def is_coin(component):
 def is_single_banana(component):
     return (
         component['area'] >= 60 and 
-        component['circularity'] >= 0.30 and 
+        component['circularity'] >= 0.3 and 
         0.6 <= component['solidity'] <= 0.75 and 
         component['extent'] <= 0.35 and 
         component['aspect_ratio'] <= 1.35
@@ -54,7 +54,7 @@ def classify_component(component):
         return 0
     if component['width'] > 2.2 * component['height']:
         return 0
-    if component['width'] > 1.5 * component['height']:
+    if component['width'] > 1.45 * component['height']:
         return 0
     if component['area'] > 400 and component['mean_value'] < 195:
             return 0
