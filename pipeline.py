@@ -7,8 +7,8 @@ import pandas as pd
 import sys
 
 
-STRICT_LOWER_YELLOW = np.array([18, 190, 160])
-STRICT_UPPER_YELLOW = np.array([34, 255, 255])
+LOWER_YELLOW = np.array([18, 190, 160])
+UPPER_YELLOW = np.array([34, 255, 255])
 
 MIN_AREA = 40
 
@@ -77,7 +77,7 @@ def apply_morphology_to_mask(mask, close=True):
 
     return mask
 
-def create_mask(image_hsv, lower_value=STRICT_LOWER_YELLOW, upper_value=STRICT_UPPER_YELLOW, close=True):
+def create_mask(image_hsv, lower_value=LOWER_YELLOW, upper_value=UPPER_YELLOW, close=True):
     mask = cv2.inRange(image_hsv, lower_value, upper_value)
 
     apply_hud_to_mask(mask)
@@ -98,7 +98,7 @@ def compute_component_features(mask, image_hsv):
         component_mask = (labels == i).astype(np.uint8)
         contours, _ = cv2.findContours(component_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         contour = max(contours, key = cv2.contourArea)
-        contour_area = cv2.contourArea(contour)
+        contour_arae = cv2.contourArea(contour)
         perimiter = cv2.arcLength(contour, True)
         hull = cv2.convexHull(contour)
         hull_area = cv2.contourArea(hull)
@@ -109,14 +109,12 @@ def compute_component_features(mask, image_hsv):
             hull_i = cv2.convexHull(contour, returnPoints=False)
             convexity_defects = cv2.convexityDefects(contour, hull_i)
 
-            if convexity_defects is not None:
-                for d in convexity_defects[:, 0]:
-                    depth = d[3] / 256.0
+            for d in convexity_defects[:, 0]:
+                depth = d[3] / 256.0
+                if depth < 2.0: continue
 
-                    if depth < 2.0: continue
-
-                    num_defects += 1
-                    max_defects = max(max_defects, depth)
+                num_defects += 1
+                max_defects = max(max_defects, depth)
 
         except cv2.error:
             print("Error while with contour")
@@ -127,9 +125,9 @@ def compute_component_features(mask, image_hsv):
             y=int(y), 
             width=int(width), 
             height=int(height),
-            circularity = 4 * np.pi * contour_area / (perimiter * perimiter + 1e-6),
-            solidity = contour_area / (hull_area + 1e-6),
-            extent = contour_area / (width * height + 1e-6),
+            circularity = 4 * np.pi * contour_arae / (perimiter * perimiter + 1e-6),
+            solidity = contour_arae / (hull_area + 1e-6),
+            extent = contour_arae / (width * height + 1e-6),
             aspect_ratio = max(width, height) / (min(width, height) + 1e-6),
             number_defects = num_defects,
             max_defects = max_defects,
