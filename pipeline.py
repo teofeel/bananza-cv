@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 import os
 import pandas as pd
+import sys
 
 
 STRICT_LOWER_YELLOW = np.array([18, 190, 160])
@@ -11,24 +12,50 @@ STRICT_UPPER_YELLOW = np.array([34, 255, 255])
 
 MIN_AREA = 40
 
+def find_data(base=None):
+    dir = os.path.dirname(os.path.abspath(__file__))
+
+    bases = []
+    if base:
+        bases.append(base)
+    bases += [".", dir]
+
+    paths = [
+            ("data/count.csv", "data/images"),
+            ("count.csv", "images"),
+            ("data/data/count.csv", "data/data/images"),
+    ]
+    
+    for b in bases:
+        for csv_rel, image_rel in paths:
+            csv_path = os.path.join(b, csv_rel)
+            image_dir = os.path.join(b, image_rel)
+
+        if os.path.isfile(csv_path) and os.path.isdir(image_dir):
+            return csv_path, image_dir
+
+    raise FileNotFoundError("Couldnt find anything")
+
 def load_results(path = "data/data/count.csv"):
     df_results = pd.read_csv(path)
-    print(df_results)
 
-    return df_results
+    name_col = 'image_name' if 'image_name' in df_results.columns else df_results.columns[0]
+    value_col = 'bananas_value' if 'bananas_value' in df_results.columns else df_results.columns[-1]
+
+    return {os.path.splitext(str(n))[0]: v for n, v in zip(df_results[name_col], df_results[value_col])}
 
 def load_images(dir = "data/data/images"):
     images = {}
-    image_names = sorted(os.listdir(dir), key=lambda s: int(s.split('_')[1].split('.')[0]))
 
-    for image_name in image_names:
-        image_path = os.path.join(dir, image_name)
-        image = cv2.imread(image_path)
+    for name in sorted(os.listdir(dir)):
+        if not name.lower().endswith(('.png', '.jpg', '.jpeg')):
+            continue
 
+        image = cv2.imread(os.path.join(dir, name))
         if image is None:
             continue
 
-        images[image_name] = image
+        images[os.path.splitext(name)[0]] = image
 
     return images
 
@@ -181,17 +208,18 @@ def show_image_hsv_phase(image, mask):
 
 
 if __name__ == '__main__':
-    results = load_results()
-    images = load_images()
-    preds = {}
+    data_dir = sys.argv[1]
+    csv_dir, image_dir = find_data(data_dir)
 
-    true = dict(zip(results['image_name'], results['bananas_value']))
+    results = load_results(csv_dir)
+    images = load_images(image_dir)
+    preds = {}
 
     for id, image in images.items():
         image_hsv = convert_to_hsv(image)
         mask = create_mask(image_hsv)
 
-        show_image_hsv_phase(image, mask)
+        #show_image_hsv_phase(image, mask)
 
         features = compute_component_features(mask, image_hsv)
         component_values = [classify_component(component) for component in features]
@@ -199,5 +227,5 @@ if __name__ == '__main__':
         total = sum(component_values)
         preds[id] = total
 
-    mae = np.mean([abs(preds[n] - true[n]) for n in true])
-    print('MAE:', mae)
+    mae = np.mean([abs(preds[n] - results[n]) for n in results if n in preds])
+    print(mae)
