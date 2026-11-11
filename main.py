@@ -1,7 +1,5 @@
 import cv2
 import numpy as np
-import matplotlib
-import matplotlib.pyplot as plt
 import os
 import csv
 import sys
@@ -55,8 +53,8 @@ def apply_morphology_to_mask(mask, close=True):
 
     return mask
 
-def build_mask(image_hsv, lower_value=LOWER_YELLOW, upper_value=UPPER_YELLOW, close=True):
-    mask = cv2.inRange(image_hsv, lower_value, upper_value)
+def build_maks(image_hsv, lower_value=LOWER_YELLOW, upper_valuye=UPPER_YELLOW, close=True):
+    mask = cv2.inRange(image_hsv, lower_value, upper_valuye)
 
     apply_hud_to_mask(mask)
 
@@ -94,7 +92,6 @@ def compute_component_features(mask, image_hsv):
             extent = contour_arae / (width * height + 1e-6),
             aspect_ratio = max(width, height) / (min(width, height) + 1e-6),
             mean_hue=float(np.mean(pix[:, 0])), 
-            mean_saturation=float(np.mean(pix[:, 1])), 
             mean_value=float(np.mean(pix[:, 2])),
             mask = component_mask
         ))
@@ -140,31 +137,30 @@ def classify_component(component):
 
     if component['mean_value'] < 180:
         return 0
-    if component['width'] > 1.45 * component['height']:
+    if component['width'] > 1.45 * component["height"]:
         return 0
     if component['width'] >= 8 and component['circularity'] >= 0.65:
         return 0
-    if component['solidity'] < 0.5:
+    if component["solidity"] < 0.5:
         return 0
 
     return 1
 
-if __name__ == '__main__':
-    data_dir = sys.argv[1] if len(sys.argv) > 1 else 'data/'
-    
-    results = load_results(data_dir + 'count.csv')
-    images = load_images(data_dir + 'images/')
-    preds = {}
+data_dir = sys.argv[1] if len(sys.argv) > 1 else 'data/'
 
-    for id, image in images.items():
-        image_hsv = convert_to_hsv(image)
-        mask = build_mask(image_hsv)
+results = load_results(data_dir + 'count.csv')
+images = load_images(data_dir + 'images/')
+preds = {}
 
-        features = compute_component_features(mask, image_hsv)
-        component_values = [classify_component(component) for component in features]
+for name, image in images.items():
+    image_hsv = convert_to_hsv(image)
+    mask = build_maks(image_hsv)
 
-        total = sum(component_values)
-        preds[id] = total
+    features = compute_component_features(mask, image_hsv)
+    component_values = [classify_component(component) for component in features]
 
-    mae = np.mean([abs(preds[n] - results[n]) for n in results if n in preds])
-    print(round(mae, 2))
+    total = sum(component_values)
+    preds[name] = total
+
+mae = np.mean([abs(preds[n] - results[n]) for n in results if n in preds])
+print(round(mae, 2))
