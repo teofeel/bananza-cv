@@ -1,17 +1,16 @@
-import os
-import sys
-
-import cv2
-import numpy as np
-import pandas as pd
 import matplotlib
 import matplotlib.pyplot as plt
+import cv2
+import numpy as np
+import os
+import pandas as pd
+import sys
 
-BANANA_YELLOW_BGR = np.array([53, 225, 255], dtype=np.uint8)
+import time
 
-K = 18
-SAMPLES = 30000
-SEED = 42
+LOWER_YELLOW = np.array([18, 190, 160])
+UPPER_YELLOW = np.array([34, 255, 255])
+
 MIN_AREA = 40
 
 def find_data(base=None):
@@ -62,51 +61,10 @@ def load_images(dir = "data/data/images"):
     return images
 
 
-def image_to_feature_space(image):
-    lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB).astype(np.float32)
-    lab[..., 0] *= 100.0 / 255.0
-    lab[..., 1] -= 128.0
-    lab[..., 2] -= 128.0
+def convert_to_hsv(image):
+    iamge_hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
 
-    return lab
-
-
-def yellow_reference():
-    ref_bgr = BANANA_YELLOW_BGR.reshape(1, 1,3)
-    return image_to_feature_space(ref_bgr).reshape(3)
-
-
-def fit_centers(pixels, k, samples, seed):
-    if 0 < samples < len(pixels):
-        rand = np.random.default_rng(seed)
-        sample_index = rand.choice(len(pixels), size=samples, replace=False)
-        fit_pixels = pixels[sample_index]
-
-    else:
-        fit_pixels = pixels
-
-    cv2.setRNGSeed(seed)
-
-    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
-    _, _, centers = cv2.kmeans( np.ascontiguousarray(fit_pixels, dtype=np.float32), k, None,criteria, 3, cv2.KMEANS_PP_CENTERS)
-
-    return centers.astype(np.float32)
-
-
-def assign_to_centers(pixels, centers):
-    best_distance = np.full(len(pixels), np.inf, dtype=np.float32)
-    labels = np.zeros(len(pixels),dtype=np.int32)
-
-    for index, center in enumerate(centers):
-        diff = pixels - center
-        distance = np.einsum("ij,ij->i", diff, diff)
-
-        closer = distance < best_distance
-
-        best_distance[closer] = distance[closer]
-        labels[closer] = index
-
-    return labels
+    return iamge_hsv
 
 def apply_hud_to_mask(mask):
     mask[0:115, 0:115] = 0
@@ -120,30 +78,13 @@ def apply_morphology_to_mask(mask, close=True):
 
     return mask
 
+def create_mask(image_hsv, lower_value=LOWER_YELLOW, upper_value=UPPER_YELLOW, close=True):
+    mask = cv2.inRange(image_hsv, lower_value, upper_value)
 
-def build_maks(image, k, samples, seed):
-    feats = image_to_feature_space(image)
-    height, width = feats.shape[:2]
-    pixels = feats.reshape(-1, 3)
-
-    centers = fit_centers(pixels, k, samples, seed)
-    labels = assign_to_centers(pixels, centers)
-
-    ref = yellow_reference()
-    distances = np.linalg.norm(centers - ref, axis = 1)
-    yellow_index = int(np.argmin(distances))
-
-    mask = (labels.reshape(height, width) == yellow_index).astype(np.uint8)
-    
     apply_hud_to_mask(mask)
-    mask = apply_morphology_to_mask(mask)
 
-    return mask
+    return apply_morphology_to_mask(mask, close)
 
-def convert_to_hsv(image):
-    iamge_hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-
-    return iamge_hsv
 
 def compute_component_features(mask, image_hsv):
     n, labels, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
@@ -156,10 +97,10 @@ def compute_component_features(mask, image_hsv):
             continue
 
         component_mask = (labels == i).astype(np.uint8)
-        contours, _ = cv2.findContours(component_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE )
-        contour =  max(contours, key = cv2.contourArea)
-        contour_area = cv2.contourArea(contour)
-        perimiter = cv2.arcLength(contour,  True)
+        contours, _ = cv2.findContours(component_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contour = max(contours, key = cv2.contourArea)
+        contour_arae = cv2.contourArea(contour)
+        perimiter = cv2.arcLength(contour, True)
         hull = cv2.convexHull(contour)
         hull_area = cv2.contourArea(hull)
 
@@ -169,40 +110,39 @@ def compute_component_features(mask, image_hsv):
             hull_i = cv2.convexHull(contour, returnPoints=False)
             convexity_defects = cv2.convexityDefects(contour, hull_i)
 
-            if convexity_defects is not None:
-                for d in convexity_defects[:, 0]:
-                    depth = d[3] / 256.0
+            for d in convexity_defects[:, 0]:
+                depth = d[3] / 256.0
+                if depth < 2.0: continue
 
-                    if depth <  2.0: continue
-
-                    num_defects += 1
-                    max_defects = max(max_defects, depth)
+                num_defects += 1
+                max_defects = max(max_defects, depth)
 
         except cv2.error:
             print("Error while with contour")
 
         feats.append(dict(
             area= int(area), 
-            x= int(x), 
-            y= int(y), 
-            width= int(width), 
-            height= int(height),
-            circularity = 4 *  np.pi * contour_area /(perimiter * perimiter + 1e-6),
-            solidity = contour_area / (hull_area + 1e-6),
-            extent = contour_area / (width * height +1e-6),
-            aspect_ratio =  max(width, height) / (min(width, height) + 1e-6),
+            x=int(x), 
+            y=int(y), 
+            width=int(width), 
+            height=int(height),
+            circularity = 4 * np.pi * contour_arae / (perimiter * perimiter + 1e-6),
+            solidity = contour_arae / (hull_area + 1e-6),
+            extent = contour_arae / (width * height + 1e-6),
+            aspect_ratio = max(width, height) / (min(width, height) + 1e-6),
             number_defects = num_defects,
             max_defects = max_defects,
             mean_hue=float(np.mean(pix[:, 0])), 
-            mean_saturation= float(np.mean(pix[:,1])), 
+            mean_saturation=float(np.mean(pix[:, 1])), 
             mean_value=float(np.mean(pix[:, 2])),
-            mask =  component_mask
+            mask = component_mask
         ))
 
     return feats
 
+
 def is_coin(component):
-    return component['circularity'] >= 0.75 and  component['solidity'] >= 0.9 and component['area'] >= 500
+    return component['circularity'] >= 0.75 and component['solidity'] >= 0.9 and component['area'] >= 500
 
 
 def is_single_banana(component):
@@ -220,7 +160,7 @@ def is_banana_cluster(component):
         component['aspect_ratio'] <= 1.5 and
         component['number_defects'] <= 4 and
         component['solidity'] >= 0.4 and 
-        (component['extent'] >= 0.375 or component['number_defects'] >= 2 )
+        (component['extent'] >= 0.4 or component['number_defects'] >= 2 )
     )
 
 
@@ -246,12 +186,13 @@ def classify_component(component):
             return 0
     if is_banana_cluster(component):
         return 5
-    if component['width'] >= 8 and component['circularity'] >= 0.5:
+    if component['width'] >= 8 and component['circularity'] >= 0.65:
         return 0
     if component['solidity'] < 0.5:
         return 0
 
     return 1
+
 
 def show_image_hsv_phase(image, mask):
     plt.figure(figsize=(12, 4))
@@ -264,7 +205,8 @@ def show_image_hsv_phase(image, mask):
 
     plt.show()
 
-if __name__ == "__main__":
+
+if __name__ == '__main__':
     data_dir = sys.argv[1]
     csv_dir, image_dir = find_data(data_dir)
 
@@ -274,7 +216,7 @@ if __name__ == "__main__":
 
     for id, image in images.items():
         image_hsv = convert_to_hsv(image)
-        mask = build_maks(image, K, SAMPLES, SEED)
+        mask = create_mask(image_hsv)
 
         #show_image_hsv_phase(image, mask)
 
@@ -284,5 +226,5 @@ if __name__ == "__main__":
         total = sum(component_values)
         preds[id] = total
 
-    mae = float(np.mean([abs(preds[name] - results[name]) for name in results]))
+    mae = np.mean([abs(preds[n] - results[n]) for n in results if n in preds])
     print(mae)
