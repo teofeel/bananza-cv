@@ -15,27 +15,27 @@ SEED = 42
 MIN_AREA = 40
 
 def find_data(base=None):
-    dir = os.path.dirname(os.path.abspath(__file__))
+    script_dir = os.path.dirname(os.path.abspath(__file__))
 
     bases = []
     if base:
         bases.append(base)
-    bases += [".", dir]
+    bases += [".", script_dir]
 
     paths = [
-            ("data/count.csv", "data/images"),
-            ("count.csv", "images"),
-            ("data/data/count.csv", "data/data/images"),
+        ("count.csv", "images"),
+        ("data/count.csv", "data/images"),
+        
+        ("data/data/count.csv", "data/data/images"),
     ]
-    
+
     for b in bases:
         for csv_rel, image_rel in paths:
             csv_path = os.path.join(b, csv_rel)
             image_dir = os.path.join(b, image_rel)
 
-        if os.path.isfile(csv_path) and os.path.isdir(image_dir):
-            return csv_path, image_dir
-
+            if os.path.isfile(csv_path) and os.path.isdir(image_dir):
+                return csv_path, image_dir
     raise FileNotFoundError("Couldnt find anything")
 
 def load_results(path = "data/data/count.csv"):
@@ -102,7 +102,7 @@ def apply_hud_to_mask(mask):
     mask[0:115, 0:115] = 0
     mask[0:115] = mask[0:115]
     mask[190:275, 0:165] = 0
-    
+
 
 def apply_morphology_to_mask(mask, close=True):
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
