@@ -1,62 +1,40 @@
-import matplotlib
-import matplotlib.pyplot as plt
 import cv2
 import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
 import os
-import pandas as pd
+import csv
 import sys
-
-import time
 
 LOWER_YELLOW = np.array([18, 190, 160])
 UPPER_YELLOW = np.array([34, 255, 255])
 
 MIN_AREA = 40
 
-def find_data(base=None):
-    dir = os.path.dirname(os.path.abspath(__file__))
+def load_results(path = "data/count.csv"):
+    results = {}
 
-    bases = []
-    if base:
-        bases.append(base)
-    bases += [".", dir]
+    with open(path, 'r', encoding='utf-8') as file:
+        reader = csv.DictReader(file)
+        fieldnames = reader.fieldnames
 
-    paths = [
-            ("data/count.csv", "data/images"),
-            ("count.csv", "images"),
-            ("data/data/count.csv", "data/data/images"),
-    ]
-    
-    for b in bases:
-        for csv_rel, image_rel in paths:
-            csv_path = os.path.join(b, csv_rel)
-            image_dir = os.path.join(b, image_rel)
+        name_col = 'image_name' if 'image_name' in fieldnames else fieldnames[0]
+        value_col = 'bananas_value' if 'bananas_value' in fieldnames else fieldnames[-1]
 
-        if os.path.isfile(csv_path) and os.path.isdir(image_dir):
-            return csv_path, image_dir
+        for row in reader:
+            results[row[name_col]] = int(row[value_col])
 
-    raise FileNotFoundError("Couldnt find anything")
+    return results
 
-def load_results(path = "data/data/count.csv"):
-    df_results = pd.read_csv(path)
-
-    name_col = 'image_name' if 'image_name' in df_results.columns else df_results.columns[0]
-    value_col = 'bananas_value' if 'bananas_value' in df_results.columns else df_results.columns[-1]
-
-    return {os.path.splitext(str(n))[0]: v for n, v in zip(df_results[name_col], df_results[value_col])}
-
-def load_images(dir = "data/data/images"):
+def load_images(dir = "data/images"):
     images = {}
 
     for name in sorted(os.listdir(dir)):
-        if not name.lower().endswith(('.png', '.jpg', '.jpeg')):
-            continue
-
         image = cv2.imread(os.path.join(dir, name))
         if image is None:
             continue
 
-        images[os.path.splitext(name)[0]] = image
+        images[name] = image
 
     return images
 
@@ -78,7 +56,7 @@ def apply_morphology_to_mask(mask, close=True):
 
     return mask
 
-def create_mask(image_hsv, lower_value=LOWER_YELLOW, upper_value=UPPER_YELLOW, close=True):
+def build_mask(image_hsv, lower_value=LOWER_YELLOW, upper_value=UPPER_YELLOW, close=True):
     mask = cv2.inRange(image_hsv, lower_value, upper_value)
 
     apply_hud_to_mask(mask)
@@ -174,6 +152,9 @@ def classify_component(component):
 
         return 0
 
+    if is_banana_cluster(component):
+        return 5
+
     if component['mean_value'] < 180:
         return 0
     if component['mean_saturation'] < 210:
@@ -184,8 +165,6 @@ def classify_component(component):
         return 0
     if component['area'] > 400 and component['mean_value'] < 195:
             return 0
-    if is_banana_cluster(component):
-        return 5
     if component['width'] >= 8 and component['circularity'] >= 0.65:
         return 0
     if component['solidity'] < 0.5:
@@ -207,16 +186,15 @@ def show_image_hsv_phase(image, mask):
 
 
 if __name__ == '__main__':
-    data_dir = sys.argv[1]
-    csv_dir, image_dir = find_data(data_dir)
-
-    results = load_results(csv_dir)
-    images = load_images(image_dir)
+    data_dir = sys.argv[1] if len(sys.argv) > 1 else 'data/'
+    
+    results = load_results(data_dir + 'count.csv')
+    images = load_images(data_dir + 'images/')
     preds = {}
 
     for id, image in images.items():
         image_hsv = convert_to_hsv(image)
-        mask = create_mask(image_hsv)
+        mask = build_mask(image_hsv)
 
         #show_image_hsv_phase(image, mask)
 
