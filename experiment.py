@@ -46,7 +46,6 @@ def convert_to_hsv(image):
 
 def apply_hud_to_mask(mask):
     mask[0:115, 0:115] = 0
-    mask[0:115] = mask[0:115]
     mask[190:275, 0:165] = 0
 
 def apply_morphology_to_mask(mask, close=True):
@@ -76,27 +75,13 @@ def compute_component_features(mask, image_hsv):
 
         component_mask = (labels == i).astype(np.uint8)
         contours, _ = cv2.findContours(component_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        contour = max(contours, key = cv2.contourArea)
+        contour = contours[0]
         contour_arae = cv2.contourArea(contour)
         perimiter = cv2.arcLength(contour, True)
         hull = cv2.convexHull(contour)
         hull_area = cv2.contourArea(hull)
 
         pix = image_hsv[component_mask > 0]
-        num_defects, max_defects = 0, 0.0
-        try:
-            hull_i = cv2.convexHull(contour, returnPoints=False)
-            convexity_defects = cv2.convexityDefects(contour, hull_i)
-
-            for d in convexity_defects[:, 0]:
-                depth = d[3] / 256.0
-                if depth < 2.0: continue
-
-                num_defects += 1
-                max_defects = max(max_defects, depth)
-
-        except cv2.error:
-            print("Error while with contour")
 
         feats.append(dict(
             area= int(area), 
@@ -108,8 +93,6 @@ def compute_component_features(mask, image_hsv):
             solidity = contour_arae / (hull_area + 1e-6),
             extent = contour_arae / (width * height + 1e-6),
             aspect_ratio = max(width, height) / (min(width, height) + 1e-6),
-            number_defects = num_defects,
-            max_defects = max_defects,
             mean_hue=float(np.mean(pix[:, 0])), 
             mean_saturation=float(np.mean(pix[:, 1])), 
             mean_value=float(np.mean(pix[:, 2])),
@@ -134,11 +117,11 @@ def is_single_banana(component):
 
 def is_banana_cluster(component):
     return (
-        component['area'] >= 180 and 
+        component['area'] >= 210 and 
         component['aspect_ratio'] <= 1.5 and
-        component['number_defects'] <= 4 and
         component['solidity'] >= 0.4 and 
-        (component['extent'] >= 0.4 or component['number_defects'] >= 2 )
+        component['mean_value'] >= 190 and
+        component['extent'] >= 0.36
     )
 
 
@@ -157,14 +140,8 @@ def classify_component(component):
 
     if component['mean_value'] < 180:
         return 0
-    if component['mean_saturation'] < 210:
-        return 0
-    if component['width'] > 2.2 * component['height']:
-        return 0
     if component['width'] > 1.45 * component['height']:
         return 0
-    if component['area'] > 400 and component['mean_value'] < 195:
-            return 0
     if component['width'] >= 8 and component['circularity'] >= 0.65:
         return 0
     if component['solidity'] < 0.5:
@@ -205,4 +182,4 @@ if __name__ == '__main__':
         preds[id] = total
 
     mae = np.mean([abs(preds[n] - results[n]) for n in results if n in preds])
-    print(mae)
+    print(round(mae, 2))
