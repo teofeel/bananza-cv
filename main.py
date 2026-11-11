@@ -95,24 +95,14 @@ def fit_centers(pixels, k, samples, seed):
 
 
 def assign_to_centers(pixels, centers):
-    best_distance = np.full(len(pixels), np.inf, dtype=np.float32)
-    labels = np.zeros(len(pixels),dtype=np.int32)
-
-    for index, center in enumerate(centers):
-        diff = pixels - center
-        distance = np.einsum("ij,ij->i", diff, diff)
-
-        closer = distance < best_distance
-
-        best_distance[closer] = distance[closer]
-        labels[closer] = index
-
-    return labels
+    scores = (centers * centers).sum(axis=1) - 2.0 * np.dot(pixels, centers.T)
+    return np.argmin(scores, axis=1).astype(np.int32)
 
 def apply_hud_to_mask(mask):
     mask[0:115, 0:115] = 0
     mask[0:115] = mask[0:115]
     mask[190:275, 0:165] = 0
+    
 
 def apply_morphology_to_mask(mask, close=True):
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
