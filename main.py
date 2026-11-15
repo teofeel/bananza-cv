@@ -47,7 +47,7 @@ def apply_hud_to_mask(mask):
     mask[190:275, 0:165] = 0
 
 def apply_morphology_to_mask(mask, close=True):
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     if close:
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3,3), np.uint8))
 
