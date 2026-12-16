@@ -1,4 +1,4 @@
-# 🍌 Banana Counter: Object Value Estimation with Classical Computer Vision
+# Banana Counter: Object Value Estimation with Classical Computer Vision
 
 Estimates the total value of collectible bananas in 1280×720 video game screenshots, using image segmentation, shape analysis and rule-based classification.
 
