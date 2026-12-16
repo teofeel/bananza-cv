@@ -85,8 +85,3 @@ Tested with Python 3.11, OpenCV 4.12, NumPy 2.2 and pandas 2.3.
     └── count.csv    # ground-truth value per image
 ```
 
-## Possible Improvements
-
-- Evaluate on a separate set of screenshots
-- Replace the hand-tuned rules with a trained classifier (e.g. SVM or Random Forest) on the same features
-- Compare against a CNN-based object detector
